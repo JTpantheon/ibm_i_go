@@ -1,0 +1,88 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this repository is
+
+A **full fork of the Go toolchain source tree** (Go 1.24.13, see `VERSION`), not a Go module or application. Its only reason to exist is a small set of patches that let a host machine cross-compile Go programs for **AIX PPC64 / IBM i 7.4 and 7.5 (PASE)**. Everything else in `src/`, `lib/`, `api/`, `test/`, `doc/`, `misc/` is upstream Go — treat it as vendored third-party code and don't refactor it.
+
+Upstream base branch is `release-branch.go1.24` (`codereview.cfg`). Original lineage: onlysumitg/win_ibmigo → this fork.
+
+**The fork is host-agnostic despite the "win_" name.** `git diff` against pristine `go1.24.13` touches exactly 4 files (below) and every change is gated on the *target* (`GOOS == "aix"`, `goos.IsAix`) — there is no host-Windows-specific code anywhere. Linux and macOS build it with `src/make.bash` (or the `build-linux.sh` wrapper) and produce an equivalent `aix/ppc64` cross-compiler. Verified: a Linux-built toolchain emits 64-bit XCOFF binaries whose `runtime.mallocinit` disassembly contains `MOVD $7,R5; RLDICR R5,$56` (the patched `0x7<<56`), where a stock toolchain emits `MOVD $5,R5; RLDICR R5,$57` (`0xa<<56`). Docs still carry Windows-first phrasing in places; that is wording, not a constraint.
+
+## The patch set (the actual content of this repo)
+
+**4 files, 7 changes.** Verify with `bash test-aix-patches.sh .` (8 assertions; all pass on a clean checkout).
+
+Two independent groups:
+
+**1. Runtime memory addressing — IBM i reserves the `0xA` high-address range, so Go's heap must live in `0x7`.** All three must agree or AIX binaries fault at runtime with "invalid memory address":
+- `src/runtime/tagptr_64bit.go:78` — tagged-pointer unpack, `0xa<<56` → `0x7<<56` (this code lived in `lfstack_64bit.go` before Go 1.24)
+- `src/runtime/malloc.go:308` — `arenaBaseOffset` AIX term, `0x0a00…` → `0x0700…`
+- `src/runtime/malloc.go:539` — arena hint scan, `0xa0<<52` → `0x70<<52`
+
+**2. `cmd/dist` build serialization + IBM i filesystem workarounds:**
+- `src/cmd/dist/build.go:1736` — unconditional `goCmd = append(goCmd, "-p=1")` added just after the plan9/vx32 block
+- `src/cmd/dist/util.go:124` — `maxbg = 4` → `maxbg = 1`
+- `src/cmd/dist/util.go` `xmkdir` / `xmkdirall` — 11 extra bare `os.Mkdir`/`os.MkdirAll` calls appended to each (12 total per function)
+
+Group 2 makes toolchain builds noticeably slower but has no effect on emitted binaries.
+
+### Things that will bite you when touching the patches
+
+- **The mkdir "retries" are dead code as written**: the first call already `fatalf`s on error, so the 11 repeats only ever run after a success. They are kept verbatim because `test-aix-patches.sh` asserts `>5` occurrences of each literal `os.Mkdir(p, 0777)` / `os.MkdirAll(p, 0777)`. Don't "fix" them into a real retry loop without updating the test script.
+- **The `-p=1` comment text is load-bearing**: the test script greps `goCmd.*append.*"-p=1".*ibmi`. The in-tree comment is `// ibmi sumit` and matches; the wording suggested in `AIX_PATCHES_GO_1.24_1.25.md` / `PATCH_CHECKLIST.md` (`// Force single-threaded builds for IBM i`) also contains "IBM i" but with a space and different case — verify with the script after any edit rather than trusting the docs.
+- **Docs describe several Go versions at once.** `AIX_PATCHES_GO_1.24_1.25.md` and `PATCH_CHECKLIST.md` are written against 1.24.10/1.25.4 line numbers, and `SUMMARY.md`/`VERIFICATION_REPORT.md` are older write-ups. The checked-out tree is whatever `VERSION` says. Prefer `VERSION` + `test-aix-patches.sh` output over prose when they disagree.
+- **Rebasing onto a newer upstream patch release**: fetch the tag from `golang/go`, replace the Go-owned paths (`api doc lib misc src test VERSION go.env codereview.cfg LICENSE PATENTS SECURITY.md CONTRIBUTING.md .gitattributes .gitignore .github`) wholesale, keep the fork-owned docs/scripts, then re-apply the 7 changes. Check `git diff --stat <oldtag> <newtag> -- <the 4 patched files>` first: if it is empty, the patch transfers verbatim with identical line numbers.
+- A toolchain built from this tree should only be used for `GOOS=aix GOARCH=ppc64` targets.
+
+## Commands
+
+Bootstrap requires an existing Go ≥ 1.22.6 (`GOROOT_BOOTSTRAP`, see `src/make.bash:67`).
+
+```bash
+# Verify the AIX patches are intact (fast, no build required)
+bash test-aix-patches.sh .            # or: ./test-aix-patches.sh /path/to/other/go-source
+
+# Build the toolchain
+./build-linux.sh                      # verify patches + make.bash, prints next steps
+cd src && ./make.bash                 # Unix;  Windows: call make.bat
+cd src && ./all.bash                  # build + full test suite (Windows: all.bat)
+cd src && ./run.bash                  # tests only, against an already-built toolchain
+
+# Use the freshly built toolchain (bin/go, not the system go)
+export GOROOT=$PWD && export PATH=$GOROOT/bin:$PATH
+```
+
+A full `make.bash` takes roughly 10-15 minutes here — `maxbg = 1` plus `-p=1` serializes it. Don't run two builds concurrently: the second one replaces `pkg/tool/<host>/compile` mid-flight and the first fails with `compile: version "goX" does not match go tool version "goY"`.
+
+Running tests (always with `bin/go` from this tree, so the patched runtime is what's under test):
+
+```bash
+./bin/go test runtime                         # one stdlib package
+./bin/go test -run TestLfstack runtime        # one test
+./bin/go test -short std cmd                  # quick sweep of stdlib + commands
+./bin/go tool dist test -run go_test:runtime  # a single dist-test bucket
+./bin/go tool dist test -list                 # list dist-test bucket names
+./bin/go vet runtime                          # vet a package
+```
+
+Cross-compile check for the actual target:
+
+```bash
+GOOS=aix GOARCH=ppc64 CGO_ENABLED=0 ./bin/go build -o hello ./path/to/main.go
+file hello                                    # => 64-bit XCOFF executable or object module
+
+# Confirm the group-1 patch is actually in the emitted code
+./bin/go tool objdump -s runtime.mallocinit hello | grep malloc.go:539
+#   patched: MOVD $7,R5 ; RLDICR R5,$56   (0x7<<56)
+#   stock:   MOVD $5,R5 ; RLDICR R5,$57   (0xa<<56)
+```
+
+That objdump check is the only host-side validation of the group-1 patches that means anything — passing `run.bash` on Linux/Windows exercises the host runtime, not the AIX one. Whether the addresses are *correct* for a given IBM i box can still only be settled by running the binary there.
+
+## Documentation map
+
+`AIX_PATCHES_GO_1.24_1.25.md` is the canonical technical description of the patches (including 1.25.4 line numbers). `PATCH_CHECKLIST.md` is the step-by-step application procedure for a fresh upstream tree. `QUICK_START.md` covers build/prereqs/cross-compile and common failure modes. `IBM_I_7.5_COMPATIBILITY.md`, `VERIFICATION_REPORT.md`, and `SUMMARY.md` are analysis write-ups; keep patch facts in the first two and avoid duplicating them further.
+
+`CONTRIBUTING.md`, `SECURITY.md`, `PATENTS`, and `LICENSE` are upstream Go's and point at the Go project — they do not describe this fork's workflow.

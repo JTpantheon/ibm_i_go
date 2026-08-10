@@ -165,7 +165,7 @@ func xmkdirall(p string) {
 
 ## Build and Test
 
-- [ ] Build Go from source (on Windows: `cd src && make.bat`)
+- [ ] Build Go from source (Windows: `cd src && make.bat` — Linux/macOS: `cd src && ./make.bash`)
 - [ ] Set environment: `GOOS=aix GOARCH=ppc64 CGO_ENABLED=1`
 - [ ] Test cross-compilation with a simple program
 - [ ] Deploy and test on IBM i AIX

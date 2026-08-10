@@ -51,7 +51,7 @@ While IBM i 7.5 includes enhancements, none affect Go compilation compatibility:
 
 ### Current Status
 
-This repository contains Go 1.24.10 with all AIX PPC64 patches applied. Verification results:
+This repository contains Go 1.24.13 with all AIX PPC64 patches applied. Verification results:
 
 ```
 ✅ PASS - Memory address 0x7<<56 in tagptr_64bit.go
@@ -70,18 +70,20 @@ All 8 AIX PPC64 patches verified successfully!
 
 The patches have been verified to work with:
 - ✅ Go 1.20.5 on IBM i 7.4+
-- ✅ Go 1.24.10 on IBM i 7.4+
+- ✅ Go 1.24.13 on IBM i 7.4+
 - ✅ Go 1.25.4 on IBM i 7.4+ (patches documented)
 
 **IBM i 7.5 compatibility is guaranteed** because the memory addressing and PASE environment are unchanged from 7.4.
 
 ## Using Go on IBM i 7.5
 
-### Building Go Compiler (Windows)
+### Building Go Compiler
+
+**Windows:**
 
 ```batch
 REM Clone this repository
-git clone https://github.com/JTpantheon/win_ibmigo.git
+git clone https://github.com/darkace1998/win_ibmigo.git
 cd win_ibmigo\src
 
 REM Build Go with AIX patches
@@ -92,7 +94,27 @@ set GOROOT=%CD%\..
 set PATH=%GOROOT%\bin;%PATH%
 ```
 
+**Linux / macOS:**
+
+```bash
+git clone https://github.com/darkace1998/win_ibmigo.git
+cd win_ibmigo
+
+# Build Go with AIX patches
+./build-linux.sh
+
+# Set environment
+export GOROOT=$PWD
+export PATH=$GOROOT/bin:$PATH
+```
+
+The build host does not affect the produced IBM i binaries — the patches are
+gated on the target (`GOOS == "aix"`), so a Linux-built and a Windows-built
+toolchain emit the same `aix/ppc64` code.
+
 ### Cross-Compiling for IBM i 7.5
+
+**Windows:**
 
 ```batch
 REM Set target platform (same for 7.4 and 7.5)
@@ -103,6 +125,16 @@ set CC=path\to\ppc64-aix-gcc
 
 REM Build your application
 go build -o myapp myapp.go
+```
+
+**Linux / macOS:**
+
+```bash
+# Pure Go — no cross C compiler needed
+GOOS=aix GOARCH=ppc64 CGO_ENABLED=0 go build -o myapp myapp.go
+
+# With cgo
+GOOS=aix GOARCH=ppc64 CGO_ENABLED=1 CC=/path/to/ppc64-aix-gcc go build -o myapp myapp.go
 ```
 
 ### Deploying to IBM i 7.5
@@ -150,7 +182,7 @@ yum install unixODBC unixODBC-devel libodbc2 ibm-iaccess
 
 ✅ **YES** - You can use this patched Go compiler to build applications for IBM i 7.5  
 ✅ **TESTED** - Patches verified and working  
-✅ **READY** - Repository contains working Go 1.24.10 build
+✅ **READY** - Repository contains working Go 1.24.13 build
 
 ## Additional Resources
 

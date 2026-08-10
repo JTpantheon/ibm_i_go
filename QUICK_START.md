@@ -1,24 +1,30 @@
 # Quick Start Guide: Building Go for AIX PPC64 Cross-Compilation
 
-This guide provides quick instructions for building and using Go with AIX PPC64 support on Windows.
+This guide provides quick instructions for building and using Go with AIX PPC64 support.
+
+**Build hosts:** Windows and Linux (macOS works too). The AIX patches are gated on
+the *target* (`GOOS == "aix"`), not on the build host, so both hosts produce an
+equivalent `aix/ppc64` cross-compiler. Pick the column that matches your machine.
 
 ## Choose Your Go Version
 
 | Version | Status | Use Case |
 |---------|--------|----------|
-| **1.20.5** | ✅ Ready to use (this repository) | Stable, proven solution |
-| **1.24.10** | 📝 Patches available | Latest stable with new features |
-| **1.25.4** | 📝 Patches available | Cutting edge, latest features |
+| **1.24.13** | ✅ Ready to use (this repository) | Current, patches applied |
+| **1.20.5** | 📝 Older, see tags/branches | Stable, proven solution |
+| **1.25.4** | 📝 Patches documented | Cutting edge, latest features |
 
-## Option 1: Use Go 1.20.5 (This Repository)
+## Option 1: Use This Repository (Go 1.24.13)
 
-This repository already contains Go 1.20.5 with AIX patches applied.
+This repository already contains Go 1.24.13 with the AIX patches applied.
 
 ### Build from Source
 
+**Windows:**
+
 ```batch
 REM Clone this repository
-git clone https://github.com/JTpantheon/win_ibmigo.git
+git clone https://github.com/darkace1998/win_ibmigo.git
 cd win_ibmigo\src
 
 REM Build Go
@@ -29,7 +35,24 @@ set GOROOT=%CD%\..
 set PATH=%GOROOT%\bin;%PATH%
 ```
 
+**Linux / macOS:**
+
+```bash
+# Clone this repository
+git clone https://github.com/darkace1998/win_ibmigo.git
+cd win_ibmigo
+
+# Verify the patches, then build Go
+./build-linux.sh          # wrapper; or run: cd src && ./make.bash
+
+# Set environment
+export GOROOT=$PWD
+export PATH=$GOROOT/bin:$PATH
+```
+
 ### Cross-Compile for AIX
+
+**Windows:**
 
 ```batch
 REM Set target platform
@@ -39,16 +62,37 @@ set CGO_ENABLED=1
 set CC=path\to\ppc64-aix-gcc
 
 REM Build your application
-go build -o myapp.exe myapp.go
+go build -o myapp myapp.go
 ```
 
-## Option 2: Use Go 1.24.10 or 1.25.4
+**Linux / macOS:**
+
+```bash
+# Pure Go (no cgo) needs no cross C compiler at all
+GOOS=aix GOARCH=ppc64 CGO_ENABLED=0 go build -o myapp myapp.go
+
+# With cgo, point CC at a ppc64-aix cross gcc
+GOOS=aix GOARCH=ppc64 CGO_ENABLED=1 CC=/path/to/ppc64-aix-gcc go build -o myapp myapp.go
+```
+
+Verify the result is an AIX binary rather than a host binary:
+
+```bash
+file myapp        # => 64-bit XCOFF executable or object module
+```
+
+Do not add `.exe` to the output name — the target is AIX, not Windows.
+
+## Option 2: Patch a Different Go Version Yourself
+
+Use this if you need a Go version other than the one in this repository (for
+example 1.25.4, or a newer 1.24.x patch release).
 
 ### Step 1: Download Official Go Source
 
 ```batch
 REM Download from GitHub
-git clone --depth 1 --branch go1.24.10 https://github.com/golang/go.git go1.24.10
+git clone --depth 1 --branch go1.24.13 https://github.com/golang/go.git go1.24.13
 REM OR for Go 1.25.4
 git clone --depth 1 --branch go1.25.4 https://github.com/golang/go.git go1.25.4
 ```
@@ -69,46 +113,52 @@ Follow the detailed instructions in [`AIX_PATCHES_GO_1.24_1.25.md`](./AIX_PATCHE
 3. Reduce parallelism: `maxbg = 1`
 4. Add mkdir retries for IBM i file system
 
+Verify the patches landed with the included script (works on Linux, macOS, and
+Windows via Git Bash / WSL):
+
+```bash
+./test-aix-patches.sh /path/to/go1.24.13
+```
+
 ### Step 3: Build Patched Go
 
+**Windows:**
+
 ```batch
-cd go1.24.10\src
+cd go1.24.13\src
 REM or cd go1.25.4\src
 
 REM Build Go toolchain
 call make.bat
 ```
 
+**Linux / macOS:**
+
+```bash
+cd go1.24.13/src   # or cd go1.25.4/src
+./make.bash
+```
+
 ### Step 4: Cross-Compile
 
-Same as Option 1 - set environment and build:
-
-```batch
-set GOROOT=%CD%\..
-set PATH=%GOROOT%\bin;%PATH%
-set GOOS=aix
-set GOARCH=ppc64
-set CGO_ENABLED=1
-set CC=path\to\ppc64-aix-gcc
-
-go build -o myapp.exe myapp.go
-```
+Same as Option 1 - set environment and build.
 
 ## Prerequisites
 
-### On Windows (Build Machine)
+### On the Build Machine (Windows or Linux)
 
-1. **Go Bootstrap Compiler** (Go 1.17.13 or later)
-   - Download from: https://go.dev/dl/
-   - Set `GOROOT_BOOTSTRAP` if not in standard location
+1. **Go Bootstrap Compiler** — Go 1.22.6 or later for Go 1.24/1.25
+   (Go 1.17.13+ only suffices for the older Go 1.20.5 tree)
+   - Download from: https://go.dev/dl/, or install your distro's `golang` package
+   - Set `GOROOT_BOOTSTRAP` if not in a standard location
 
-2. **C Compiler** (Optional, for CGO)
-   - MinGW-w64 or similar
-   - Must support C compilation
+2. **C Compiler** (Optional, for CGO on the *host*)
+   - Windows: MinGW-w64 or similar
+   - Linux: `gcc` from your distro
 
-3. **AIX Cross-Compiler** (For CGO on AIX targets)
-   - GCC for PPC64 AIX
-   - Must be configured for cross-compilation
+3. **AIX Cross-Compiler** (Only needed for `CGO_ENABLED=1` AIX targets)
+   - GCC for PPC64 AIX, configured for cross-compilation
+   - Not required for pure-Go programs — use `CGO_ENABLED=0`
 
 ### On IBM i AIX (Target Machine)
 
@@ -129,10 +179,12 @@ go build -o myapp.exe myapp.go
 
 ### 1. Verify Go Installation
 
-```batch
-go version
-REM Should show: go version go1.X.X windows/amd64
 ```
+go version
+```
+
+Should report the patched version and your **host** platform, e.g.
+`go version go1.24.13 windows/amd64` or `go version go1.24.13 linux/amd64`.
 
 ### 2. Test Cross-Compilation
 
@@ -149,12 +201,20 @@ func main() {
 }
 ```
 
-Build for AIX:
+Build for AIX — **Windows:**
 
 ```batch
 set GOOS=aix
 set GOARCH=ppc64
+set CGO_ENABLED=0
 go build -o hello hello.go
+```
+
+**Linux / macOS:**
+
+```bash
+GOOS=aix GOARCH=ppc64 CGO_ENABLED=0 go build -o hello hello.go
+file hello    # => 64-bit XCOFF executable or object module
 ```
 
 ### 3. Deploy to IBM i
@@ -170,11 +230,32 @@ chmod +x hello
 
 ### Issue: "Cannot find GOROOT_BOOTSTRAP"
 
-**Solution:**
+**Solution** — point it at your existing Go installation:
+
 ```batch
+REM Windows
 set GOROOT_BOOTSTRAP=C:\Go
 ```
-Point to your existing Go installation.
+
+```bash
+# Linux / macOS
+export GOROOT_BOOTSTRAP=$(go env GOROOT)
+```
+
+For Go 1.24/1.25 the bootstrap toolchain must be **Go 1.22.6 or newer**.
+
+### Issue (Linux): `go build` still uses the system Go
+
+**Solution:** `GOROOT`/`PATH` must point at this tree, and you must invoke the
+binary from it:
+
+```bash
+export GOROOT=/path/to/win_ibmigo
+export PATH=$GOROOT/bin:$PATH
+go version    # must report go1.24.13, not your distro's version
+```
+
+Using an absolute path (`$GOROOT/bin/go build ...`) avoids the ambiguity entirely.
 
 ### Issue: Build fails with parallelism errors
 

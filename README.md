@@ -1,7 +1,7 @@
 # The Go
 A Go distribution with fixes for AIX PPC64 (AIX on Power Systems) cross compilation.
 
-**Current Version: Go 1.24.13** (with AIX PPC64 patches applied)
+**Current Version: Go 1.26.5** (with AIX PPC64 patches applied)
 
 **Target Platform:** IBM i 7.4, 7.5 and AIX on Power Systems (PASE environment)
 

@@ -64,6 +64,24 @@ else
 	die "arena hint 0xa0<<52 not found in malloc.go"
 fi
 
+# --- 3b. disable heap base randomization on AIX (Go 1.26+) ---------------
+# Go 1.26 added `case randomizeHeapBase:` to mallocinit's arena hint switch,
+# ahead of `case GOOS == "aix":`. RandomizedHeapBase64 is on by default in
+# 1.26's baseline, so on aix/ppc64 randomizeHeapBase folds to a compile-time
+# true, the aix case becomes dead code, and the heap lands below 2^47 instead
+# of 0x07... -- which IBM i does not permit and which breaks the 0x7<<56
+# assumption in tagptr_64bit.go. Absent in 1.24/1.25, where this is a no-op.
+if ! grep -q 'randomizeHeapBase = ' "$MALLOC"; then
+	: # Go 1.25 and earlier: nothing to do
+elif grep -q 'randomizeHeapBase = .*goos\.IsAix == 0' "$MALLOC"; then
+	skip "malloc.go randomizeHeapBase (aix excluded)"
+else
+	sed -i 's/\(randomizeHeapBase = goexperiment\.RandomizedHeapBase64 .*!asanenabled\)$/\1 \&\& goos.IsAix == 0/' "$MALLOC"
+	grep -q 'randomizeHeapBase = .*goos\.IsAix == 0' "$MALLOC" ||
+		die "failed to exclude aix from randomizeHeapBase in malloc.go"
+	apply "malloc.go randomizeHeapBase excludes aix"
+fi
+
 # --- 4. force single-threaded dist builds --------------------------------
 # The trailing comment must contain "ibmi": test-aix-patches.sh greps for it.
 BUILD="$GO_SRC/src/cmd/dist/build.go"

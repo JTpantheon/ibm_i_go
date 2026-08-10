@@ -68,6 +68,19 @@ fi
 test_file "src/runtime/malloc.go" "0x0700000000000000" "Arena base offset 0x0700000000000000"
 test_file "src/runtime/malloc.go" "0x70<<52" "Memory address 0x70<<52"
 
+# Go 1.26+ only: heap base randomization must be disabled on AIX, otherwise
+# the randomizeHeapBase case in mallocinit shadows the GOOS == "aix" case and
+# the 0x70<<52 hint above never takes effect. Not present in Go 1.25 and older.
+if grep -q "randomizeHeapBase = " "$GO_SRC_DIR/src/runtime/malloc.go" 2>/dev/null; then
+    if grep -q "randomizeHeapBase = .*goos\.IsAix == 0" "$GO_SRC_DIR/src/runtime/malloc.go"; then
+        echo -e "${GREEN}✅ PASS${NC} - randomizeHeapBase excludes aix (Go 1.26+)"
+        ((PASS_COUNT++))
+    else
+        echo -e "${RED}❌ FAIL${NC} - randomizeHeapBase must exclude aix, else the 0x70<<52 hint is dead code"
+        ((FAIL_COUNT++))
+    fi
+fi
+
 echo ""
 echo "Checking build configuration patches..."
 echo "---------------------------------------"

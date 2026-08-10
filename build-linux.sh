@@ -43,6 +43,21 @@ if [ -z "${GOROOT_BOOTSTRAP:-}" ]; then
 fi
 export GOROOT_BOOTSTRAP
 
+# The bootstrap floor rises between Go releases (1.24/1.25 want >= 1.22.6,
+# 1.26 wants >= 1.24.6). Check it here rather than letting make.bash fail
+# partway in with a less obvious message.
+BOOTGO="$(sed -n 's/^bootgo=\([0-9.]*\).*/\1/p' "$REPO_ROOT/src/make.bash" | head -1)"
+HAVE="$("$GOROOT_BOOTSTRAP/bin/go" env GOVERSION 2>/dev/null | sed 's/^go//')"
+if [ -n "$BOOTGO" ] && [ -n "$HAVE" ]; then
+	if [ "$(printf '%s\n%s\n' "$BOOTGO" "$HAVE" | sort -V | head -1)" != "$BOOTGO" ]; then
+		echo "error: this tree needs a Go >= $BOOTGO bootstrap, but" >&2
+		echo "       $GOROOT_BOOTSTRAP is go$HAVE." >&2
+		echo "Set GOROOT_BOOTSTRAP to a newer Go tree (a toolchain built from" >&2
+		echo "this repo's go1.24 branch works for the go1.26 branch)." >&2
+		exit 1
+	fi
+fi
+
 echo "==> Bootstrapping with $GOROOT_BOOTSTRAP ($("$GOROOT_BOOTSTRAP/bin/go" version))"
 echo "==> Building toolchain (single-threaded: the maxbg=1 / -p=1 patches make this slow)"
 echo ""

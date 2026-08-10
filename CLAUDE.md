@@ -33,7 +33,9 @@ Group 2 makes toolchain builds noticeably slower but has no effect on emitted bi
 - **The mkdir "retries" are dead code as written**: the first call already `fatalf`s on error, so the 11 repeats only ever run after a success. They are kept verbatim because `test-aix-patches.sh` asserts `>5` occurrences of each literal `os.Mkdir(p, 0777)` / `os.MkdirAll(p, 0777)`. Don't "fix" them into a real retry loop without updating the test script.
 - **The `-p=1` comment text is load-bearing**: the test script greps `goCmd.*append.*"-p=1".*ibmi`. The in-tree comment is `// ibmi sumit` and matches; the wording suggested in `AIX_PATCHES_GO_1.24_1.25.md` / `PATCH_CHECKLIST.md` (`// Force single-threaded builds for IBM i`) also contains "IBM i" but with a space and different case — verify with the script after any edit rather than trusting the docs.
 - **Docs describe several Go versions at once.** `AIX_PATCHES_GO_1.24_1.25.md` and `PATCH_CHECKLIST.md` are written against 1.24.10/1.25.4 line numbers, and `SUMMARY.md`/`VERIFICATION_REPORT.md` are older write-ups. The checked-out tree is whatever `VERSION` says. Prefer `VERSION` + `test-aix-patches.sh` output over prose when they disagree.
-- **Rebasing onto a newer upstream patch release**: fetch the tag from `golang/go`, replace the Go-owned paths (`api doc lib misc src test VERSION go.env codereview.cfg LICENSE PATENTS SECURITY.md CONTRIBUTING.md .gitattributes .gitignore .github`) wholesale, keep the fork-owned docs/scripts, then re-apply the 7 changes. Check `git diff --stat <oldtag> <newtag> -- <the 4 patched files>` first: if it is empty, the patch transfers verbatim with identical line numbers.
+- **Rebasing onto a newer upstream release**: fetch the tag from `golang/go`, replace the Go-owned paths (`api doc lib misc src test VERSION go.env codereview.cfg LICENSE PATENTS SECURITY.md CONTRIBUTING.md .gitattributes .gitignore`) wholesale, keep the fork-owned docs/scripts, then run `./apply-ibmi-patches.sh`. Do **not** take upstream's `.github/` — it carries the Go project's own issue templates and proposal forms, which are wrong for this fork.
+- **The patch sites move between releases.** In Go 1.24 the tagptr AIX branch reads `tp >> aixTagBits << 3`; in 1.25/1.26 it reads `tp >> tagBits << tagAlignBits`. Only the trailing `0xa<<56` is the patch, which is why `apply-ibmi-patches.sh` anchors on the constant, not on line numbers or surrounding syntax. `malloc.go` line numbers also drift (539 → 541 → 631 across 1.24/1.25/1.26).
+- **Bootstrap floor rises with each release**: 1.24 and 1.25 need Go ≥ 1.22.6, but **1.26 needs Go ≥ 1.24.6** (`bootgo=` in `src/make.bash`). A toolchain built from the `go1.24` branch of this repo works as the bootstrap for `go1.26`.
 - A toolchain built from this tree should only be used for `GOOS=aix GOARCH=ppc64` targets.
 
 ## Commands
@@ -41,6 +43,9 @@ Group 2 makes toolchain builds noticeably slower but has no effect on emitted bi
 Bootstrap requires an existing Go ≥ 1.22.6 (`GOROOT_BOOTSTRAP`, see `src/make.bash:67`).
 
 ```bash
+# Apply the 7 IBM i patches to a tree (idempotent; anchors on code, not line numbers)
+./apply-ibmi-patches.sh               # or: ./apply-ibmi-patches.sh /path/to/other/go-source
+
 # Verify the AIX patches are intact (fast, no build required)
 bash test-aix-patches.sh .            # or: ./test-aix-patches.sh /path/to/other/go-source
 

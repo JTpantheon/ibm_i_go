@@ -14,6 +14,11 @@ identical `aix/ppc64` cross-compiler on any host Go supports.
 | Windows | `cd src && make.bat` |
 | Linux / macOS | `./build-linux.sh` (or `cd src && ./make.bash`) |
 
+**Branch layout:** one branch per Go release line — `go1.24`, `go1.25`, `go1.26` —
+each carrying the same seven IBM i patches on top of that line's latest upstream
+patch release. `./apply-ibmi-patches.sh` re-applies them to any Go source tree and
+`./test-aix-patches.sh` verifies the result.
+
 **Other Supported Versions:**
 - Go 1.20.5 (see branch: main or tags)
 - Go 1.25.4 (patches documented - see `AIX_PATCHES_GO_1.24_1.25.md`)

@@ -6,6 +6,7 @@ package fipstest
 
 import (
 	"crypto"
+	"crypto/internal/fips140"
 	"crypto/rand"
 	"fmt"
 	"internal/testenv"
@@ -16,7 +17,6 @@ import (
 	"strings"
 	"testing"
 
-	"crypto/internal/fips140"
 	// Import packages that define CASTs to test them.
 	_ "crypto/internal/fips140/aes"
 	_ "crypto/internal/fips140/aes/gcm"
@@ -133,9 +133,10 @@ func TestConditionals(t *testing.T) {
 }
 
 func TestCASTPasses(t *testing.T) {
+	moduleStatus(t)
 	testenv.MustHaveExec(t)
 	if err := fips140.Supported(); err != nil {
-		t.Skipf("FIPS140 not supported: %v", err)
+		t.Skipf("test requires FIPS 140 mode: %v", err)
 	}
 
 	cmd := testenv.Command(t, testenv.Executable(t), "-test.run=^TestConditionals$", "-test.v")
@@ -158,9 +159,10 @@ func TestCASTPasses(t *testing.T) {
 }
 
 func TestCASTFailures(t *testing.T) {
+	moduleStatus(t)
 	testenv.MustHaveExec(t)
 	if err := fips140.Supported(); err != nil {
-		t.Skipf("FIPS140 not supported: %v", err)
+		t.Skipf("test requires FIPS 140 mode: %v", err)
 	}
 
 	for _, name := range allCASTs {
@@ -171,7 +173,7 @@ func TestCASTFailures(t *testing.T) {
 				t.Parallel()
 			}
 			t.Logf("Testing CAST/PCT failure...")
-			cmd := testenv.Command(t, testenv.Executable(t), "-test.run=TestConditionals", "-test.v")
+			cmd := testenv.Command(t, testenv.Executable(t), "-test.run=^TestConditionals$", "-test.v")
 			cmd.Env = append(cmd.Env, fmt.Sprintf("GODEBUG=failfipscast=%s,fips140=on", name))
 			out, err := cmd.CombinedOutput()
 			t.Logf("%s", out)

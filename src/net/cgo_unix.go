@@ -47,11 +47,7 @@ func (eai addrinfoErrno) isAddrinfoErrno() {}
 func doBlockingWithCtx[T any](ctx context.Context, lookupName string, blocking func() (T, error)) (T, error) {
 	if err := acquireThread(ctx); err != nil {
 		var zero T
-		return zero, &DNSError{
-			Name:      lookupName,
-			Err:       mapErr(err).Error(),
-			IsTimeout: err == context.DeadlineExceeded,
-		}
+		return zero, newDNSError(mapErr(err), lookupName, "")
 	}
 
 	if ctx.Done() == nil {
@@ -77,11 +73,7 @@ func doBlockingWithCtx[T any](ctx context.Context, lookupName string, blocking f
 		return r.res, r.err
 	case <-ctx.Done():
 		var zero T
-		return zero, &DNSError{
-			Name:      lookupName,
-			Err:       mapErr(ctx.Err()).Error(),
-			IsTimeout: ctx.Err() == context.DeadlineExceeded,
-		}
+		return zero, newDNSError(mapErr(ctx.Err()), lookupName, "")
 	}
 }
 
@@ -350,7 +342,10 @@ func cgoResSearch(hostname string, rtype, class int) ([]dnsmessage.Resource, err
 	// useful in the response, even though there *is* a response.
 	bufSize := maxDNSPacketSize
 	buf := (*_C_uchar)(_C_malloc(uintptr(bufSize)))
-	defer _C_free(unsafe.Pointer(buf))
+	defer func() {
+		// Free in a closure which captures buf to pick up a reallocated buffer from below.
+		_C_free(unsafe.Pointer(buf))
+	}()
 
 	s, err := syscall.BytePtrFromString(hostname)
 	if err != nil {

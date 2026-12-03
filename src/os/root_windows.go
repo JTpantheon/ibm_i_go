@@ -190,7 +190,7 @@ func rootOpenDir(parent syscall.Handle, name string) (syscall.Handle, error) {
 	h, err := openat(parent, name, syscall.O_RDONLY|syscall.O_CLOEXEC|windows.O_DIRECTORY, 0)
 	if err == syscall.ERROR_FILE_NOT_FOUND {
 		// Windows returns:
-		//   - ERROR_PATH_NOT_FOUND if any path compoenent before the leaf
+		//   - ERROR_PATH_NOT_FOUND if any path component before the leaf
 		//     does not exist or is not a directory.
 		//   - ERROR_FILE_NOT_FOUND if the leaf does not exist.
 		//
@@ -247,6 +247,10 @@ func rootSymlink(r *Root, oldname, newname string) error {
 	if oldname == "" {
 		return syscall.EINVAL
 	}
+
+	// Windows treats / and \ as equivalent almost everywhere, but not in symlink targets.
+	// Match os.Symlink behavior and convert / to \.
+	oldname = filepathlite.FromSlash(oldname)
 
 	// CreateSymbolicLinkW converts volume-relative paths into absolute ones.
 	// Do the same.
@@ -421,8 +425,14 @@ func lstatat(parent syscall.Handle, name string) (FileInfo, error) {
 	return fi, nil
 }
 
-// isDirectoryLink reports whether fi (assumed to be a symlink) is a directory link.
-// Windows symlinks come in two flavors: file and directory. This function distinguishes
+// isLink reports whether fi is a symlink or other surrogate reparse point (such as a junction).
+func isLink(fi FileInfo) bool {
+	fs, ok := fi.(*fileStat)
+	return ok && fs.isReparseTagNameSurrogate()
+}
+
+// isDirectoryLink reports whether fi (assumed to be a link) is a directory link.
+// Windows links come in two flavors: file and directory. This function distinguishes
 // between the two.
 func isDirectoryLink(fi FileInfo) bool {
 	fs, ok := fi.(*fileStat)

@@ -1617,7 +1617,7 @@ func TestStdinOverlappedPipe(t *testing.T) {
 	name := pipeName()
 
 	// Create the read handle inherited by the child process.
-	r := newPipe(t, name, false, true)
+	r := newPipe(t, name, 4096, false, true)
 	defer r.Close()
 
 	// Create a write handle.
@@ -1674,18 +1674,18 @@ var currentProcess = sync.OnceValue(func() string {
 var pipeCounter atomic.Uint64
 
 func newBytePipe(t testing.TB, name string, overlapped bool) *os.File {
-	return newPipe(t, name, false, overlapped)
+	return newPipe(t, name, 4096, false, overlapped)
 }
 
 func newMessagePipe(t testing.TB, name string, overlapped bool) *os.File {
-	return newPipe(t, name, true, overlapped)
+	return newPipe(t, name, 4096, true, overlapped)
 }
 
 func pipeName() string {
 	return `\\.\pipe\go-os-test-` + currentProcess() + `-` + strconv.FormatUint(pipeCounter.Add(1), 10)
 }
 
-func newPipe(t testing.TB, name string, message, overlapped bool) *os.File {
+func newPipe(t testing.TB, name string, bufSize uint32, message, overlapped bool) *os.File {
 	wname, err := syscall.UTF16PtrFromString(name)
 	if err != nil {
 		t.Fatal(err)
@@ -1699,7 +1699,7 @@ func newPipe(t testing.TB, name string, message, overlapped bool) *os.File {
 	if message {
 		typ = windows.PIPE_TYPE_MESSAGE | windows.PIPE_READMODE_MESSAGE
 	}
-	h, err := windows.CreateNamedPipe(wname, uint32(flags), uint32(typ), 1, 4096, 4096, 0, nil)
+	h, err := windows.CreateNamedPipe(wname, uint32(flags), uint32(typ), 1, bufSize, bufSize, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2172,6 +2172,58 @@ func TestFileWriteFdRace(t *testing.T) {
 	}
 }
 
+func TestFileFdWithConcurrentIO(t *testing.T) {
+	t.Parallel()
+	name := pipeName()
+	pipe := newPipe(t, name, 0, true, true) // unbuffered pipe so Write blocks
+	file := newFileOverlapped(t, name, true)
+	const writeSize = 2
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		// Ensure the Write is pending.
+		var tmp [writeSize / 2]byte
+		if _, err := file.Read(tmp[:]); err != nil {
+			t.Error(err)
+		}
+		// Try to dissaciate the file from any IOCP.
+		pipe.Fd()
+		// Complete the Write.
+		if _, err := file.Read(tmp[:]); err != nil {
+			t.Error(err)
+		}
+	})
+	// Write will block until the goroutine reads all 2 bytes.
+	var tmp [writeSize]byte
+	n, err := pipe.Write(tmp[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != writeSize {
+		t.Fatalf("expected to write %d bytes, got %d", writeSize, n)
+	}
+	wg.Wait()
+
+	// Verify that the pipe is still associated with the Go runtime IOCP
+	// by trying to associate it with a new IOCP, which should fail.
+	iocp, err := windows.CreateIoCompletionPort(syscall.InvalidHandle, 0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.CloseHandle(iocp)
+	sc, err := pipe.SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sc.Control(func(fd uintptr) {
+		_, err = windows.CreateIoCompletionPort(syscall.Handle(fd), iocp, 0, 0)
+		if err == nil {
+			t.Fatal("pipe should still be associated with the Go runtime IOCP")
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSplitPath(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct{ path, wantDir, wantBase string }{
@@ -2287,6 +2339,70 @@ func TestOpenFileTruncateNamedPipe(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Close()
+}
+
+func TestFileKeepsCompletionNotificationModes(t *testing.T) {
+	// NewFile must preserve completion notification modes and perform I/O
+	// correctly with each combination. See go.dev/issue/80979.
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		modes uint8
+	}{
+		{"none", 0},
+		{"skipSuccess", syscall.FILE_SKIP_COMPLETION_PORT_ON_SUCCESS},
+		{"skipEvent", syscall.FILE_SKIP_SET_EVENT_ON_HANDLE},
+		{"both", syscall.FILE_SKIP_COMPLETION_PORT_ON_SUCCESS | syscall.FILE_SKIP_SET_EVENT_ON_HANDLE},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			name := filepath.Join(t.TempDir(), "file")
+			namep, err := syscall.UTF16PtrFromString(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h, err := syscall.CreateFile(namep, syscall.GENERIC_READ|syscall.GENERIC_WRITE,
+				0, nil, syscall.CREATE_ALWAYS, syscall.FILE_FLAG_OVERLAPPED, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := syscall.SetFileCompletionNotificationModes(h, tt.modes); err != nil {
+				syscall.CloseHandle(h)
+				t.Fatal(err)
+			}
+			f := os.NewFile(uintptr(h), name)
+			if f == nil {
+				syscall.CloseHandle(h)
+				t.Fatal("NewFile returned nil")
+			}
+			defer f.Close()
+
+			// Query h directly: calling f.Fd would disassociate it from the poller.
+			var info windows.FILE_IO_COMPLETION_NOTIFICATION_INFORMATION
+			if err := windows.NtQueryInformationFile(h, &windows.IO_STATUS_BLOCK{},
+				unsafe.Pointer(&info), uint32(unsafe.Sizeof(info)), windows.FileIoCompletionNotificationInformation); err != nil {
+				t.Fatal(err)
+			}
+			if info.Flags != uint32(tt.modes) {
+				t.Fatalf("completion modes = %#x; want %#x", info.Flags, tt.modes)
+			}
+			// Check that NewFile has initialized the runtime poller.
+			if err := f.SetDeadline(time.Time{}); err != nil {
+				t.Fatal(err)
+			}
+			const want = "hello"
+			if n, err := f.Write([]byte(want)); err != nil || n != len(want) {
+				t.Fatalf("Write = %d, %v; want %d, nil", n, err, len(want))
+			}
+			buf := make([]byte, len(want))
+			if n, err := f.ReadAt(buf, 0); err != nil || n != len(want) {
+				t.Fatalf("ReadAt = %d, %v; want %d, nil", n, err, len(want))
+			}
+			if string(buf) != want {
+				t.Fatalf("ReadAt returned %q; want %q", buf, want)
+			}
+		})
+	}
 }
 
 func TestNewFileStdinBlocked(t *testing.T) {

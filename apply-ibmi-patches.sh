@@ -10,7 +10,7 @@
 # Anchors on the code being changed rather than on line numbers, so it survives
 # the upstream refactors that move these sites between releases. Known drift:
 # the tagptr AIX branch reads `tp >> aixTagBits << 3` in Go 1.24 and
-# `tp >> tagBits << tagAlignBits` in 1.25/1.26 — only the trailing `0xa<<56`
+# `tp >> tagBits << tagAlignBits` in 1.25–1.27 — only the trailing `0xa<<56`
 # constant matters, and that is what we match on.
 
 set -euo pipefail

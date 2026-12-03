@@ -10,13 +10,14 @@ equivalent `aix/ppc64` cross-compiler. Pick the column that matches your machine
 
 | Version | Status | Use Case |
 |---------|--------|----------|
-| **1.26.5** | ✅ Ready to use (this repository) | Current, patches applied |
+| **1.27.4** | ✅ Ready to use (this repository) | Current, patches applied |
 | **1.20.5** | 📝 Older, see tags/branches | Stable, proven solution |
-| **1.25.x** | 📝 See the `go1.25` branch | Previous release line |
+| **1.26.x** | 📝 See the `go1.26` branch | Previous release line |
+| **1.25.x** | 📝 See the `go1.25` branch | Older release line |
 
-## Option 1: Use This Repository (Go 1.26.5)
+## Option 1: Use This Repository (Go 1.27.4)
 
-This repository already contains Go 1.26.5 with the AIX patches applied.
+This repository already contains Go 1.27.4 with the AIX patches applied.
 
 ### Build from Source
 
@@ -92,7 +93,7 @@ example 1.25.4, or a newer 1.24.x patch release).
 
 ```batch
 REM Download from GitHub
-git clone --depth 1 --branch go1.26.5 https://github.com/golang/go.git go1.26.5
+git clone --depth 1 --branch go1.27.4 https://github.com/golang/go.git go1.27.4
 REM OR for Go 1.25.4
 git clone --depth 1 --branch go1.25.4 https://github.com/golang/go.git go1.25.4
 ```
@@ -117,7 +118,7 @@ Verify the patches landed with the included script (works on Linux, macOS, and
 Windows via Git Bash / WSL):
 
 ```bash
-./test-aix-patches.sh /path/to/go1.26.5
+./test-aix-patches.sh /path/to/go1.27.4
 ```
 
 ### Step 3: Build Patched Go
@@ -125,7 +126,7 @@ Windows via Git Bash / WSL):
 **Windows:**
 
 ```batch
-cd go1.26.5\src
+cd go1.27.4\src
 REM or cd go1.25.4\src
 
 REM Build Go toolchain
@@ -135,7 +136,7 @@ call make.bat
 **Linux / macOS:**
 
 ```bash
-cd go1.26.5/src   # or cd go1.25.4/src
+cd go1.27.4/src   # or cd go1.25.4/src
 ./make.bash
 ```
 
@@ -147,7 +148,7 @@ Same as Option 1 - set environment and build.
 
 ### On the Build Machine (Windows or Linux)
 
-1. **Go Bootstrap Compiler** — Go 1.24.6 or later for Go 1.26 (1.22.6+ for 1.24/1.25)
+1. **Go Bootstrap Compiler** — Go 1.24.6 or later for Go 1.26/1.27 (1.22.6+ for 1.24/1.25)
    (Go 1.17.13+ only suffices for the older Go 1.20.5 tree)
    - Download from: https://go.dev/dl/, or install your distro's `golang` package
    - Set `GOROOT_BOOTSTRAP` if not in a standard location
@@ -184,7 +185,7 @@ go version
 ```
 
 Should report the patched version and your **host** platform, e.g.
-`go version go1.26.5 windows/amd64` or `go version go1.26.5 linux/amd64`.
+`go version go1.27.4 windows/amd64` or `go version go1.27.4 linux/amd64`.
 
 ### 2. Test Cross-Compilation
 
@@ -242,7 +243,7 @@ set GOROOT_BOOTSTRAP=C:\Go
 export GOROOT_BOOTSTRAP=$(go env GOROOT)
 ```
 
-For Go 1.26 the bootstrap toolchain must be **Go 1.24.6 or newer** (1.22.6+ for Go 1.24/1.25).
+For Go 1.26 and 1.27 the bootstrap toolchain must be **Go 1.24.6 or newer** (1.22.6+ for Go 1.24/1.25).
 
 ### Issue (Linux): `go build` still uses the system Go
 
@@ -252,7 +253,7 @@ binary from it:
 ```bash
 export GOROOT=/path/to/win_ibmigo
 export PATH=$GOROOT/bin:$PATH
-go version    # must report go1.26.5, not your distro's version
+go version    # must report go1.27.4, not your distro's version
 ```
 
 Using an absolute path (`$GOROOT/bin/go build ...`) avoids the ambiguity entirely.

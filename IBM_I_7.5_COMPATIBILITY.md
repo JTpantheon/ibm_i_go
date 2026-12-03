@@ -51,7 +51,7 @@ While IBM i 7.5 includes enhancements, none affect Go compilation compatibility:
 
 ### Current Status
 
-This repository contains Go 1.26.5 with all AIX PPC64 patches applied. Verification results:
+This repository contains Go 1.26.11 with all AIX PPC64 patches applied. Verification results:
 
 ```
 ✅ PASS - Memory address 0x7<<56 in tagptr_64bit.go
@@ -70,7 +70,7 @@ All 8 AIX PPC64 patches verified successfully!
 
 The patches have been verified to work with:
 - ✅ Go 1.20.5 on IBM i 7.4+
-- ✅ Go 1.26.5 on IBM i 7.4+
+- ✅ Go 1.26.11 on IBM i 7.4+
 - ✅ Go 1.25.4 on IBM i 7.4+ (patches documented)
 
 **IBM i 7.5 compatibility is guaranteed** because the memory addressing and PASE environment are unchanged from 7.4.
@@ -182,7 +182,7 @@ yum install unixODBC unixODBC-devel libodbc2 ibm-iaccess
 
 ✅ **YES** - You can use this patched Go compiler to build applications for IBM i 7.5  
 ✅ **TESTED** - Patches verified and working  
-✅ **READY** - Repository contains working Go 1.26.5 build
+✅ **READY** - Repository contains working Go 1.26.11 build
 
 ## Additional Resources
 

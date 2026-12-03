@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repository is
 
-A **full fork of the Go toolchain source tree** (Go 1.26.5, see `VERSION`), not a Go module or application. Its only reason to exist is a small set of patches that let a host machine cross-compile Go programs for **AIX PPC64 / IBM i 7.4 and 7.5 (PASE)**. Everything else in `src/`, `lib/`, `api/`, `test/`, `doc/`, `misc/` is upstream Go — treat it as vendored third-party code and don't refactor it.
+A **full fork of the Go toolchain source tree** (Go 1.26.11, see `VERSION`), not a Go module or application. Its only reason to exist is a small set of patches that let a host machine cross-compile Go programs for **AIX PPC64 / IBM i 7.4 and 7.5 (PASE)**. Everything else in `src/`, `lib/`, `api/`, `test/`, `doc/`, `misc/` is upstream Go — treat it as vendored third-party code and don't refactor it.
 
 Upstream base branch is `release-branch.go1.26` (`codereview.cfg`). Original lineage: onlysumitg/win_ibmigo → this fork.
 
-**The fork is host-agnostic despite the "win_" name.** `git diff` against pristine `go1.26.5` touches exactly 4 files (below) and every change is gated on the *target* (`GOOS == "aix"`, `goos.IsAix`) — there is no host-Windows-specific code anywhere. Linux and macOS build it with `src/make.bash` (or the `build-linux.sh` wrapper) and produce an equivalent `aix/ppc64` cross-compiler. Verified: a Linux-built toolchain emits 64-bit XCOFF binaries whose `runtime.mallocinit` disassembly contains `MOVD $7,R5; RLDICR R5,$56` (the patched `0x7<<56`), where a stock toolchain emits `MOVD $5,R5; RLDICR R5,$57` (`0xa<<56`). Docs still carry Windows-first phrasing in places; that is wording, not a constraint.
+**The fork is host-agnostic despite the "win_" name.** `git diff` against pristine `go1.26.11` touches exactly 4 files (below) and every change is gated on the *target* (`GOOS == "aix"`, `goos.IsAix`) — there is no host-Windows-specific code anywhere. Linux and macOS build it with `src/make.bash` (or the `build-linux.sh` wrapper) and produce an equivalent `aix/ppc64` cross-compiler. Verified: a Linux-built toolchain emits 64-bit XCOFF binaries whose `runtime.mallocinit` disassembly contains `MOVD $7,R5; RLDICR R5,$56` (the patched `0x7<<56`), where a stock toolchain emits `MOVD $5,R5; RLDICR R5,$57` (`0xa<<56`). Docs still carry Windows-first phrasing in places; that is wording, not a constraint.
 
 ## The patch set (the actual content of this repo)
 
@@ -19,8 +19,8 @@ Two independent groups:
 **1. Runtime memory addressing — IBM i reserves the `0xA` high-address range, so Go's heap must live in `0x7`.** All three must agree or AIX binaries fault at runtime with "invalid memory address":
 - `src/runtime/tagptr_64bit.go:80` — tagged-pointer unpack, `0xa<<56` → `0x7<<56` (reads `tp >> tagBits << tagAlignBits` here; `tp >> aixTagBits << 3` in Go 1.24)
 - `src/runtime/malloc.go:314` — `arenaBaseOffset` AIX term, `0x0a00…` → `0x0700…`
-- `src/runtime/malloc.go:636` — arena hint scan, `0xa0<<52` → `0x70<<52`
-- `src/runtime/malloc.go:360` — **Go 1.26 only**: `randomizeHeapBase` gains `&& goos.IsAix == 0`. Upstream added `case randomizeHeapBase:` to `mallocinit`'s hint switch *ahead of* `case GOOS == "aix":`, and `RandomizedHeapBase64` is on by default in 1.26's baseline, so on aix/ppc64 the constant folds to true and the AIX case becomes dead code — the heap then lands below 2^47 instead of `0x07…`, which IBM i does not permit and which breaks the `0x7<<56` unpack in `tagptr_64bit.go`. Confirmed by disassembly: without this, `malloc.go:636` is absent from `runtime.mallocinit` entirely.
+- `src/runtime/malloc.go:631` — arena hint scan, `0xa0<<52` → `0x70<<52`
+- `src/runtime/malloc.go:355` — **Go 1.26 only**: `randomizeHeapBase` gains `&& goos.IsAix == 0`. Upstream added `case randomizeHeapBase:` to `mallocinit`'s hint switch *ahead of* `case GOOS == "aix":`, and `RandomizedHeapBase64` is on by default in 1.26's baseline, so on aix/ppc64 the constant folds to true and the AIX case becomes dead code — the heap then lands below 2^47 instead of `0x07…`, which IBM i does not permit and which breaks the `0x7<<56` unpack in `tagptr_64bit.go`. Confirmed by disassembly: without this, `malloc.go:631` is absent from `runtime.mallocinit` entirely.
 
 **2. `cmd/dist` build serialization + IBM i filesystem workarounds:**
 - `src/cmd/dist/build.go:1735` — unconditional `goCmd = append(goCmd, "-p=1")` added just after the plan9/vx32 block
@@ -80,7 +80,7 @@ GOOS=aix GOARCH=ppc64 CGO_ENABLED=0 ./bin/go build -o hello ./path/to/main.go
 file hello                                    # => 64-bit XCOFF executable or object module
 
 # Confirm the group-1 patch is actually in the emitted code
-./bin/go tool objdump -s runtime.mallocinit hello | grep malloc.go:636
+./bin/go tool objdump -s runtime.mallocinit hello | grep malloc.go:631
 #   patched: MOVD $7,R5 ; RLDICR R5,$56   (0x7<<56)
 #   stock:   MOVD $5,R5 ; RLDICR R5,$57   (0xa<<56)
 ```

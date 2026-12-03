@@ -352,11 +352,6 @@ const (
 
 	// randomizeHeapBase indicates if the heap base address should be randomized.
 	// See comment in mallocinit for how the randomization is performed.
-	// ibmi: AIX must keep its fixed 0x07 heap placement (see the GOOS == "aix"
-	// case in mallocinit and the 0x7<<56 unpack in tagptr_64bit.go), so heap
-	// base randomization is disabled there. Without this the randomizeHeapBase
-	// case shadows the aix case in mallocinit's switch and the heap lands below
-	// 2^47, which IBM i does not permit and which breaks taggedPointer packing.
 	randomizeHeapBase = goexperiment.RandomizedHeapBase64 && goarch.PtrSize == 8 && !isSbrkPlatform && !raceenabled && !msanenabled && !asanenabled && goos.IsAix == 0
 
 	// randHeapBasePrefixMask is used to extract the top byte of the randomized

@@ -109,12 +109,12 @@ func rootChtimes(r *Root, name string, atime time.Time, mtime time.Time) error {
 func rootMkdir(r *Root, name string, perm FileMode) error {
 	flags := uint(doInRootCreatingDirectory)
 	switch runtime.GOOS {
-	case "linux", "windows":
+	case "linux", "windows", "openbsd":
 		// These platforms do not follow "symlink" on "mkdir symlink/".
 		// (POSIX.1-2024 4.16 says that the trailing slash should cause
 		// resolution to follow the symlink, but we're trying to match
 		// platform semantics, not implement POSIX.)
-		flags = doInRootNoHandleTerminalSlash
+		flags |= doInRootNoHandleTerminalSlash
 	}
 	_, err := doInRoot(r, name, flags, nil, func(parent sysfdType, name string, endsInSlash bool) (struct{}, error) {
 		return struct{}{}, mkdirat(parent, name, perm)
@@ -153,13 +153,13 @@ func rootMkdirAll(r *Root, fullname string, perm FileMode) error {
 	openLastComponentFunc := func(parent sysfdType, name string, endsInSlash bool) (struct{}, error) {
 		err := mkdirat(parent, name, perm)
 		if err == syscall.EEXIST {
-			mode, e := modeAt(parent, name)
+			fi, e := lstatat(parent, name)
 			if e == nil {
-				if mode.IsDir() {
+				if fi.Mode().IsDir() {
 					// The target of MkdirAll is an existing directory.
 					err = nil
-				} else if mode&ModeSymlink != 0 {
-					// The target of MkdirAll is a symlink.
+				} else if isLink(fi) {
+					// The target of MkdirAll is a symlink or junction.
 					// For consistency with os.MkdirAll,
 					// succeed if the link resolves to a directory.
 					// We don't return errSymlink here, because we don't
@@ -167,6 +167,12 @@ func rootMkdirAll(r *Root, fullname string, perm FileMode) error {
 					fi, e := r.Stat(fullname)
 					if e == nil && fi.Mode().IsDir() {
 						err = nil
+					} else if e == nil {
+						err = syscall.ENOTDIR
+					} else if !IsNotExist(e) {
+						// EPERM, ELOOP, etc.,
+						// probably more useful than EEXIST.
+						err = e
 					}
 				}
 			}
@@ -177,7 +183,12 @@ func rootMkdirAll(r *Root, fullname string, perm FileMode) error {
 		}
 		return struct{}{}, &PathError{Op: "mkdirat", Err: err}
 	}
-	_, err := doInRoot(r, fullname, 0, openDirFunc, openLastComponentFunc)
+	flags := uint(doInRootCreatingDirectory)
+	switch runtime.GOOS {
+	case "linux", "windows", "openbsd":
+		flags |= doInRootNoHandleTerminalSlash // see rootMkdir
+	}
+	_, err := doInRoot(r, fullname, flags, openDirFunc, openLastComponentFunc)
 	if err != nil {
 		if _, ok := err.(*PathError); !ok {
 			err = &PathError{Op: "mkdirat", Path: fullname, Err: err}
@@ -232,7 +243,7 @@ func rootRename(r *Root, oldname, newname string) error {
 	_, err := doInRoot(r, oldname, 0, nil, func(oldparent sysfdType, oldname string, oldEndsInSlash bool) (struct{}, error) {
 		flags := uint(doInRootCreatingDirectory)
 		if runtime.GOOS == "windows" {
-			flags = doInRootNoHandleTerminalSlash
+			flags |= doInRootNoHandleTerminalSlash
 		}
 		_, err := doInRoot(r, newname, flags, nil, func(newparent sysfdType, newname string, newEndsInSlash bool) (struct{}, error) {
 			if runtime.GOOS != "windows" && newEndsInSlash {
@@ -268,7 +279,7 @@ func rootLink(r *Root, oldname, newname string) error {
 		flags := uint(0)
 		if runtime.GOOS == "windows" {
 			// Windows doesn't pay attention to trailing slashes in the link target.
-			flags = doInRootNoHandleTerminalSlash
+			flags |= doInRootNoHandleTerminalSlash
 		}
 		_, err := doInRoot(r, newname, flags, nil, func(newparent sysfdType, newname string, newEndsInSlash bool) (struct{}, error) {
 			return struct{}{}, linkat(oldparent, oldname, newparent, newname)
@@ -409,7 +420,7 @@ Loop:
 				case err != nil:
 					return
 				case fi.Mode().Type() == fs.ModeDir:
-				case fi.Mode().Type() == fs.ModeSymlink:
+				case isLink(fi):
 					if runtime.GOOS != "windows" || flags&doInRootAlwaysResolveTerminalSlash != 0 {
 						err = checkSymlink(dirfd, parts[i], syscall.ENOTDIR)
 					} else {

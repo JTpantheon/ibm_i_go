@@ -10,13 +10,13 @@ equivalent `aix/ppc64` cross-compiler. Pick the column that matches your machine
 
 | Version | Status | Use Case |
 |---------|--------|----------|
-| **1.25.12** | ✅ Ready to use (this repository) | Current, patches applied |
+| **1.25.14** | ✅ Ready to use (this repository) | Current, patches applied |
 | **1.20.5** | 📝 Older, see tags/branches | Stable, proven solution |
 | **1.26.x** | 📝 See the `go1.26` branch | Cutting edge, latest features |
 
-## Option 1: Use This Repository (Go 1.25.12)
+## Option 1: Use This Repository (Go 1.25.14)
 
-This repository already contains Go 1.25.12 with the AIX patches applied.
+This repository already contains Go 1.25.14 with the AIX patches applied.
 
 ### Build from Source
 
@@ -92,7 +92,7 @@ example 1.25.4, or a newer 1.24.x patch release).
 
 ```batch
 REM Download from GitHub
-git clone --depth 1 --branch go1.25.12 https://github.com/golang/go.git go1.25.12
+git clone --depth 1 --branch go1.25.14 https://github.com/golang/go.git go1.25.14
 REM OR for Go 1.25.4
 git clone --depth 1 --branch go1.25.4 https://github.com/golang/go.git go1.25.4
 ```
@@ -117,7 +117,7 @@ Verify the patches landed with the included script (works on Linux, macOS, and
 Windows via Git Bash / WSL):
 
 ```bash
-./test-aix-patches.sh /path/to/go1.25.12
+./test-aix-patches.sh /path/to/go1.25.14
 ```
 
 ### Step 3: Build Patched Go
@@ -125,7 +125,7 @@ Windows via Git Bash / WSL):
 **Windows:**
 
 ```batch
-cd go1.25.12\src
+cd go1.25.14\src
 REM or cd go1.25.4\src
 
 REM Build Go toolchain
@@ -135,7 +135,7 @@ call make.bat
 **Linux / macOS:**
 
 ```bash
-cd go1.25.12/src   # or cd go1.25.4/src
+cd go1.25.14/src   # or cd go1.25.4/src
 ./make.bash
 ```
 
@@ -184,7 +184,7 @@ go version
 ```
 
 Should report the patched version and your **host** platform, e.g.
-`go version go1.25.12 windows/amd64` or `go version go1.25.12 linux/amd64`.
+`go version go1.25.14 windows/amd64` or `go version go1.25.14 linux/amd64`.
 
 ### 2. Test Cross-Compilation
 
@@ -252,7 +252,7 @@ binary from it:
 ```bash
 export GOROOT=/path/to/win_ibmigo
 export PATH=$GOROOT/bin:$PATH
-go version    # must report go1.25.12, not your distro's version
+go version    # must report go1.25.14, not your distro's version
 ```
 
 Using an absolute path (`$GOROOT/bin/go build ...`) avoids the ambiguity entirely.

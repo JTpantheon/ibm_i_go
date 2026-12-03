@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repository is
 
-A **full fork of the Go toolchain source tree** (Go 1.25.12, see `VERSION`), not a Go module or application. Its only reason to exist is a small set of patches that let a host machine cross-compile Go programs for **AIX PPC64 / IBM i 7.4 and 7.5 (PASE)**. Everything else in `src/`, `lib/`, `api/`, `test/`, `doc/`, `misc/` is upstream Go — treat it as vendored third-party code and don't refactor it.
+A **full fork of the Go toolchain source tree** (Go 1.25.14, see `VERSION`), not a Go module or application. Its only reason to exist is a small set of patches that let a host machine cross-compile Go programs for **AIX PPC64 / IBM i 7.4 and 7.5 (PASE)**. Everything else in `src/`, `lib/`, `api/`, `test/`, `doc/`, `misc/` is upstream Go — treat it as vendored third-party code and don't refactor it.
 
 Upstream base branch is `release-branch.go1.25` (`codereview.cfg`). Original lineage: onlysumitg/win_ibmigo → this fork.
 
-**The fork is host-agnostic despite the "win_" name.** `git diff` against pristine `go1.25.12` touches exactly 4 files (below) and every change is gated on the *target* (`GOOS == "aix"`, `goos.IsAix`) — there is no host-Windows-specific code anywhere. Linux and macOS build it with `src/make.bash` (or the `build-linux.sh` wrapper) and produce an equivalent `aix/ppc64` cross-compiler. Verified: a Linux-built toolchain emits 64-bit XCOFF binaries whose `runtime.mallocinit` disassembly contains `MOVD $7,R5; RLDICR R5,$56` (the patched `0x7<<56`), where a stock toolchain emits `MOVD $5,R5; RLDICR R5,$57` (`0xa<<56`). Docs still carry Windows-first phrasing in places; that is wording, not a constraint.
+**The fork is host-agnostic despite the "win_" name.** `git diff` against pristine `go1.25.14` touches exactly 4 files (below) and every change is gated on the *target* (`GOOS == "aix"`, `goos.IsAix`) — there is no host-Windows-specific code anywhere. Linux and macOS build it with `src/make.bash` (or the `build-linux.sh` wrapper) and produce an equivalent `aix/ppc64` cross-compiler. Verified: a Linux-built toolchain emits 64-bit XCOFF binaries whose `runtime.mallocinit` disassembly contains `MOVD $7,R5; RLDICR R5,$56` (the patched `0x7<<56`), where a stock toolchain emits `MOVD $5,R5; RLDICR R5,$57` (`0xa<<56`). Docs still carry Windows-first phrasing in places; that is wording, not a constraint.
 
 ## The patch set (the actual content of this repo)
 

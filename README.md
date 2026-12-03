@@ -1,7 +1,7 @@
 # The Go
 A Go distribution with fixes for AIX PPC64 (AIX on Power Systems) cross compilation.
 
-**Current Version: Go 1.25.12** (with AIX PPC64 patches applied)
+**Current Version: Go 1.25.14** (with AIX PPC64 patches applied)
 
 **Target Platform:** IBM i 7.4, 7.5 and AIX on Power Systems (PASE environment)
 
@@ -14,7 +14,7 @@ identical `aix/ppc64` cross-compiler on any host Go supports.
 | Windows | `cd src && make.bat` |
 | Linux / macOS | `./build-linux.sh` (or `cd src && ./make.bash`) |
 
-**Branch layout:** one branch per Go release line — `go1.24`, `go1.25`, `go1.26` —
+**Branch layout:** one branch per Go release line — `go1.24`, `go1.25`, `go1.26`, `go1.27` —
 each carrying the same seven IBM i patches on top of that line's latest upstream
 patch release. `./apply-ibmi-patches.sh` re-applies them to any Go source tree and
 `./test-aix-patches.sh` verifies the result.
